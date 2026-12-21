@@ -47,7 +47,70 @@ type staticModelsJSON struct {
 
 // GetClaudeModels returns the standard Claude model definitions.
 func GetClaudeModels() []*ModelInfo {
-	return cloneModelInfos(getModels().Claude)
+	return withClaude56Fallback(cloneModelInfos(getModels().Claude))
+}
+
+// withClaude56Fallback ensures Claude Opus 5.6 and Sonnet 5.6 remain present
+// even if a remote models.json refresh hasn't merged router-for-me/models#120 yet.
+func withClaude56Fallback(models []*ModelInfo) []*ModelInfo {
+	if len(models) == 0 {
+		return models
+	}
+	hasOpus56 := false
+	hasSonnet56 := false
+	for _, m := range models {
+		if m == nil {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(m.ID)) {
+		case "claude-opus-5-6":
+			hasOpus56 = true
+		case "claude-sonnet-5-6":
+			hasSonnet56 = true
+		}
+	}
+	if hasOpus56 && hasSonnet56 {
+		return models
+	}
+	out := make([]*ModelInfo, len(models), len(models)+2)
+	copy(out, models)
+	if !hasOpus56 {
+		ws := true
+		out = append(out, &ModelInfo{
+			ID:                        "claude-opus-5-6",
+			NativeCapabilities:        &NativeCapabilities{WebSearch: &ws},
+			Object:                    "model",
+			Created:                   1797811200,
+			OwnedBy:                   "anthropic",
+			Type:                      "claude",
+			DisplayName:               "Claude Opus 5.6",
+			Description:               "For long-running agentic coding and knowledge work",
+			ContextLength:             1000000,
+			MaxCompletionTokens:       128000,
+			Thinking:                  &ThinkingSupport{ZeroAllowed: false, DynamicAllowed: true, Levels: []string{"low", "medium", "high", "xhigh", "max"}},
+			SupportedInputModalities:  []string{"text", "image"},
+			SupportedOutputModalities: []string{"text"},
+		})
+	}
+	if !hasSonnet56 {
+		ws := true
+		out = append(out, &ModelInfo{
+			ID:                        "claude-sonnet-5-6",
+			NativeCapabilities:        &NativeCapabilities{WebSearch: &ws},
+			Object:                    "model",
+			Created:                   1797811200,
+			OwnedBy:                   "anthropic",
+			Type:                      "claude",
+			DisplayName:               "Claude Sonnet 5.6",
+			Description:               "The best combination of speed and intelligence",
+			ContextLength:             1000000,
+			MaxCompletionTokens:       128000,
+			Thinking:                  &ThinkingSupport{ZeroAllowed: false, DynamicAllowed: true, Levels: []string{"low", "medium", "high", "xhigh", "max"}},
+			SupportedInputModalities:  []string{"text", "image"},
+			SupportedOutputModalities: []string{"text"},
+		})
+	}
+	return out
 }
 
 // GetCopilotModels returns the Copilot presets from the active model catalog.
@@ -582,7 +645,7 @@ func staticModelDefinitionsByChannel(channel string) []*ModelInfo {
 	}
 	switch channel {
 	case "claude":
-		return data.Claude
+		return withClaude56Fallback(data.Claude)
 	case "gemini", "gemini-interactions":
 		return data.Gemini
 	case "vertex":
